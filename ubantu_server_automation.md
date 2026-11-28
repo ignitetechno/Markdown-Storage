@@ -254,3 +254,31 @@ jobs:
 | **View live Spring Boot logs** | `tail -f /var/log/lims/backend.log /var/log/lims/backend-error.log` |
 | **403 CORS Error on Real IP** | Verify `:4200` is included in `CORS_ALLOWED_ORIGINS` in `/var/www/backend/.env` & restart `spring-app` |
 | **Reload Nginx after config edit** | `sudo nginx -t && sudo systemctl reload nginx` |
+
+## 9. দ্রুত ট্রাবলশুটিং চিট-শিট (Troubleshooting Cheat-Sheet)
+
+* **লোকাল ব্রাউজারে `http://192.168.1.108:4200` না খুললে:**
+  ```bash
+  sudo ufw allow 4200/tcp
+  sudo systemctl restart angular-nginx.service
+  curl -I http://localhost:4200
+  ```
+* **Spring Boot রান হচ্ছে কিনা বা এরর দেখতে:**
+  ```bash
+  sudo systemctl status spring-app.service
+  sudo journalctl -u spring-app.service -n 50 --no-pager
+  ```
+* **`403 Forbidden` / CORS এরর আসলে:**
+  `/var/www/backend/.env` ফাইলে `CORS_ALLOWED_ORIGINS`-এর ভেতর আপনার বর্তমান Ngrok URL (`https://...`) সঠিকভাবে যোগ করা আছে কিনা চেক করে `sudo systemctl restart spring-app.service` দিন।
+* **`502 Bad Gateway` দেখালে:**
+  Spring Boot পোর্ট `8080`-এ চালু আছে কিনা তা `sudo ss -tulpn | grep 8080` দিয়ে চেক করুন।
+* **অন্য নতুন GitHub Repository-তে রানার সুইচ করতে চাইলে:**
+  ```bash
+  cd ~/actions-runner
+  sudo ./svc.sh stop
+  sudo ./svc.sh uninstall
+  ./config.sh remove --token OLD_REMOVE_TOKEN
+  ./config.sh --url https://github.com/YOUR_USERNAME/NEW_REPO --token NEW_TOKEN
+  sudo ./svc.sh install
+  sudo ./svc.sh start
+  ```
