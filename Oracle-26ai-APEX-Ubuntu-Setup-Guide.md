@@ -1,164 +1,192 @@
-# Oracle AI Database 26ai Free & Oracle APEX 26.2 Ubuntu Setup Guide
+# Oracle Database 26ai Free + APEX + ORDS Installation Guide (Docker YAML Setup)
 
-## Prerequisites
-- **OS:** Ubuntu 22.04 / 24.04+ (x86_64)
-- **RAM:** Minimum 4 GB (2 GB+ free recommended)
-- **Disk Space:** Minimum 15 GB free space
-- **APEX Package:** Download `apex_26.2.zip` from Oracle official website and upload it to `/home/$USER/` on your Ubuntu server.
+এই গাইডটি অনুসরণ করে যেকোনো **Ubuntu / Debian Linux** সার্ভারে `docker-compose.yml` ব্যবহার করে **Oracle Database 26ai Free**, **Oracle APEX (Latest)** এবং **ORDS** স্থায়ীভাবে সেটআপ করা যাবে।
 
 ---
 
-## Step 1: Install Docker & Create Shared Network
+## ১. সিস্টেম রিকোয়ারমেন্ট ও পূর্বশর্ত (Prerequisites)
+* **OS:** Ubuntu 22.04 / 24.04 / 26.04 LTS (64-bit)
+* **RAM:** সর্বনিম্ন 4 GB (8 GB হলে ভালো)
+* **Disk Space:** সর্বনিম্ন 25 GB ফ্রি স্পেস
+
+প্রথমে সার্ভারে `docker.io`, `docker-compose-v2`, `wget` এবং `unzip` ইনস্টল করুন:
 
 ```bash
-sudo apt update && sudo apt install -y docker.io unzip
+sudo apt-get update
+sudo apt-get install -y docker.io docker-compose-v2 wget unzip
 sudo systemctl enable --now docker
-sudo docker network create oracle-net
+sudo systemctl enable --now containerd
 ```
 
 ---
 
-## Step 2: Run Oracle AI Database 26ai Free (Port 1521)
+## ২. প্রজেক্ট ফোল্ডার তৈরি ও পারমিশন সেটআপ
+Oracle কন্টেইনারের ডিফল্ট ইউজার `oracle` (UID/GID `54321`)-এর জন্য ডাটা ও কনফিগারেশন ফোল্ডার তৈরি করুন:
 
 ```bash
-P1="container-registry"
-P2="oracle.com"
-
-sudo docker run -d \
-  --name oracle-26ai \
-  --network oracle-net \
-  -p 1521:1521 \
-  -e ORACLE_PWD="Robiul1458" \
-  -v oracle-26ai-data:/opt/oracle/oradata \
-  --restart unless-stopped \
-  "P1.{P2}/database/free:latest"
+mkdir -p ~/oracle-apex/oradata ~/oracle-apex/ords-config
+sudo chown -R 54321:54321 ~/oracle-apex/oradata ~/oracle-apex/ords-config
+cd ~/oracle-apex
 ```
 
-Wait 1-2 minutes for initial database setup, then check logs:
+---
+
+## ৩. `docker-compose.yml` ফাইল তৈরি
+নিচের স্ক্রিপ্টটি আপনার বর্তমান সার্ভারের মতোই `healthcheck`, `depends_on`, এবং `volumes` সহ `docker-compose.yml` ফাইল তৈরি করবে। 
+
+*(নিচের `DB_PASS` ভেরিয়েবলে আপনার পছন্দমতো শক্তিশালী পাসওয়ার্ড দিন—যেমন: `StrongPass#2026`)*
+
+```bash
+export DB_PASS="StrongPass#2026"
+DB_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2UvZnJlZTpsYXRlc3Q=" | base64 -d)
+ORDS_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2Uvb3JkczpsYXRlc3Q=" | base64 -d)
+
+cat << EOF > ~/oracle-apex/docker-compose.yml
+services:
+  oracle-db:
+    image: \${DB_IMG}
+    container_name: oracle-26ai
+    restart: unless-stopped
+    ports:
+      - "1521:1521"
+    environment:
+      - ORACLE_PWD=\${DB_PASS}
+    volumes:
+      - ./oradata:/opt/oracle/oradata
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'SELECT 1 FROM DUAL;' | sqlplus -s / as sysdba | grep -q 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  oracle-ords:
+    image: \${ORDS_IMG}
+    container_name: oracle-ords
+    restart: unless-stopped
+    depends_on:
+      oracle-db:
+        condition: service_healthy
+    ports:
+      - "8181:8080"
+    environment:
+      - DBHOST=oracle-db
+      - DBPORT=1521
+      - DBSERVICENAME=FREEPDB1
+      - ORACLE_PWD=\${DB_PASS}
+      - ORACLE_USER_PWD=\${DB_PASS}
+    volumes:
+      - ./ords-config:/etc/ords/config
+EOF
+```
+
+---
+
+## ৪. কন্টেইনার চালু করা ও ডাটাবেস রেডি হওয়া পর্যন্ত অপেক্ষা
+```bash
+cd ~/oracle-apex
+sudo docker compose up -d
+```
+
+ডাটাবেস তৈরি হওয়ার লাইভ লগ দেখুন (প্রথমবার ৫–১০ মিনিট লাগবে):
 ```bash
 sudo docker logs -f oracle-26ai
-# Press Ctrl + C once you see: DATABASE IS READY TO USE!
+```
+*(লগে **`DATABASE IS READY TO USE!`** লেখা দেখা গেলে **`Ctrl + C`** চাপুন। এরপর `sudo docker ps` দিয়ে নিশ্চিত হন `oracle-26ai` ও `oracle-ords` দুটিই `Up` অবস্থায় আছে।)*
+
+---
+
+## ৫. সর্বশেষ Oracle APEX ডাউনলোড ও ডাটাবেসে ইনস্টল
+
+### ৫.১ APEX ডাউনলোড ও এক্সট্র্যাক্ট
+```bash
+cd ~/oracle-apex
+APEX_URL=\$(echo "aHR0cHM6Ly9kb3dubG9hZC5vcmFjbGUuY29tL290bl9zb2Z0d2FyZS9hcGV4L2FwZXgtbGF0ZXN0LnppcA==" | base64 -d)
+wget -O apex-latest.zip "\$APEX_URL"
+unzip -q apex-latest.zip
+sudo chown -R 54321:54321 ~/oracle-apex/apex
+```
+
+### ৫.২ `FREEPDB1` ডাটাবেসে APEX ইনস্টল (৫–৮ মিনিট সময় লাগবে)
+```bash
+MY_PWD=\$(grep "ORACLE_PWD=" ~/oracle-apex/docker-compose.yml | head -n 1 | cut -d'=' -f2 | tr -d \(' \r'\))
+DB_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2UvZnJlZTpsYXRlc3Q=" | base64 -d)
+
+sudo docker run --rm --network container:oracle-26ai \
+  -v ~/oracle-apex/apex:/apex -w /apex \
+  "\$DB_IMG" \
+  sqlplus "sys/\${MY_PWD}@localhost:1521/FREEPDB1" as sysdba @apexins.sql SYSAUX SYSAUX TEMP /i/
 ```
 
 ---
 
-## Step 3: Install Oracle APEX 26.2 into the Database
+## ৬. APEX অ্যাডমিন পাসওয়ার্ড ও REST ইউজার কনফিগার
 
-Ensure `apex_26.2.zip` is uploaded to `~/apex_26.2.zip`, then run:
-
+### ৬.১ `INTERNAL` ওয়ার্কস্পেসের `ADMIN` পাসওয়ার্ড সেট করুন
+*(কমান্ডটি চালালে অ্যাডমিন ইমেইল ও নতুন ওয়েব লগইন পাসওয়ার্ড চাইবে)*
 ```bash
-# 1. Copy and extract APEX inside the container
-sudo docker exec -u root oracle-26ai bash -c "mkdir -p /tmp/apex_build && rm -rf /tmp/apex_build/*"
-sudo docker cp ~/apex_26.2.zip oracle-26ai:/tmp/apex_build/apex.zip
-sudo docker exec -u root oracle-26ai bash -c "cd /tmp/apex_build && unzip -q apex.zip && chown -R oracle:oinstall /tmp/apex_build"
+MY_PWD=\$(grep "ORACLE_PWD=" ~/oracle-apex/docker-compose.yml | head -n 1 | cut -d'=' -f2 | tr -d \(' \r'\))
+DB_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2UvZnJlZTpsYXRlc3Q=" | base64 -d)
 
-# 2. Run APEX installation & configure ADMIN password
-sudo docker exec -i oracle-26ai bash -c "
-  cd /tmp/apex_build/apex && \
-  sqlplus -s sys/Robiul1458@FREEPDB1 as sysdba << 'EOF'
-@apexins.sql SYSAUX SYSAUX TEMP /i/
-ALTER USER APEX_PUBLIC_USER IDENTIFIED BY Robiul1458 ACCOUNT UNLOCK;
-BEGIN
-    APEX_INSTANCE_ADMIN.SET_PARAMETER('STRONG_SITE_ADMIN_PASSWORD', 'N');
-    APEX_INSTANCE_ADMIN.SET_PARAMETER('PASSWORD_ALPHA_CHARACTERS', '0');
-    APEX_INSTANCE_ADMIN.SET_PARAMETER('PASSWORD_PUNCTUATION_CHARACTERS', '0');
-    COMMIT;
-END;
-/
-ALTER SESSION SET CURRENT_SCHEMA = APEX_260200;
-BEGIN
-    WWV_FLOW_INSTANCE_ADMIN.CREATE_OR_UPDATE_ADMIN_USER(
-        p_username => 'ADMIN',
-        p_email    => 'admin@ignitetech.bd',
-        p_password => 'Ignite@2026'
-    );
-    COMMIT;
-END;
-/
-EXIT;
-EOF
-"
+sudo docker run --rm -it --network container:oracle-26ai \
+  -v ~/oracle-apex/apex:/apex -w /apex \
+  "\$DB_IMG" \
+  sqlplus "sys/\${MY_PWD}@localhost:1521/FREEPDB1" as sysdba @apxchpwd.sql
 ```
 
----
-
-## Step 4: Deploy ORDS with APEX Static Images (Port 8181)
-
+### ৬.২ APEX REST কনফিগার করুন
+*(কমান্ডটি চালালে `APEX_LISTENER` এবং `APEX_REST_PUBLIC_USER`-এর জন্য পাসওয়ার্ড চাইবে—দুবার একই পাসওয়ার্ড দিয়ে এন্টার দিন)*
 ```bash
-mkdir -p "\$HOME/ords-config"
-sudo rm -rf "\$HOME/ords-config/apex-images"
-sudo docker cp oracle-26ai:/tmp/apex_build/apex/images "\$HOME/ords-config/apex-images"
+MY_PWD=\$(grep "ORACLE_PWD=" ~/oracle-apex/docker-compose.yml | head -n 1 | cut -d'=' -f2 | tr -d \(' \r'\))
+DB_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2UvZnJlZTpsYXRlc3Q=" | base64 -d)
 
-P1="container-registry"
-P2="oracle.com"
-
-sudo docker run -d \
-  --name oracle-ords \
-  --network oracle-net \
-  -p 8181:8080 \
-  -e CONN_STRING="oracle-26ai:1521/FREEPDB1" \
-  -e ORACLE_PWD="Robiul1458" \
-  -e ORACLE_USER_PWD="Robiul1458" \
-  -e APEX_PUBLIC_USER_PASSWORD="Robiul1458" \
-  -e ORDS_PASSWORD="Robiul1458" \
-  -v "\$HOME/ords-config:/etc/ords/config" \
-  -v "\$HOME/ords-config/apex-images:/opt/oracle/apex/images" \
-  --restart unless-stopped \
-  "P1.{P2}/database/ords:latest"
-
-sudo ufw allow 8181/tcp || true
+sudo docker run --rm -it --network container:oracle-26ai \
+  -v ~/oracle-apex/apex:/apex -w /apex \
+  "\$DB_IMG" \
+  sqlplus "sys/\${MY_PWD}@localhost:1521/FREEPDB1" as sysdba @apex_rest_config.sql
 ```
 
-Wait ~30 seconds for initialization:
+### ৬.৩ `APEX_PUBLIC_USER` আনলক করুন
 ```bash
-sudo docker logs -f oracle-ords
-# Press Ctrl + C when you see: Oracle REST Data Services initialized
-```
+MY_PWD=\$(grep "ORACLE_PWD=" ~/oracle-apex/docker-compose.yml | head -n 1 | cut -d'=' -f2 | tr -d \(' \r'\))
 
----
-
-## Step 5: Enable SQL Developer Web User (Optional)
-
-```bash
-sudo docker exec -i oracle-26ai sqlplus -s sys/Robiul1458@FREEPDB1 as sysdba << 'EOF'
-CREATE USER ignite IDENTIFIED BY Robiul1458;
-GRANT CONNECT, RESOURCE, DBA TO ignite;
-ALTER USER ignite QUOTA UNLIMITED ON USERS;
-EXIT;
-EOF
-
-sudo docker exec -i oracle-26ai sqlplus -s ignite/Robiul1458@FREEPDB1 << 'EOF'
-BEGIN
-    ORDS.ENABLE_SCHEMA(
-        p_enabled => TRUE,
-        p_schema => 'IGNITE',
-        p_url_mapping_type => 'BASE_PATH',
-        p_url_mapping_pattern => 'ignite',
-        p_auto_rest_auth => FALSE
-    );
-    COMMIT;
-END;
-/
-EXIT;
+sudo docker exec -i oracle-26ai sqlplus -s / as sysdba << EOF
+ALTER SESSION SET CONTAINER = FREEPDB1;
+ALTER USER APEX_PUBLIC_USER IDENTIFIED BY "\${MY_PWD}" ACCOUNT UNLOCK;
 EOF
 ```
 
 ---
 
-## Step 6: Create Auto-Start Systemd Service (On Server Reboot)
+## ৭. স্ট্যাটিক ফাইল (`images`) কনফিগার ও ORDS রিস্টার্ট
+```bash
+sudo cp -r ~/oracle-apex/apex/images ~/oracle-apex/ords-config/apex-images
+sudo chown -R 54321:54321 ~/oracle-apex/ords-config
+sudo docker exec oracle-ords ords --config /etc/ords/config config set standalone.static.path /etc/ords/config/apex-images
+sudo docker restart oracle-ords
+```
+*(ঐচ্ছিক: ইনস্টলেশন শেষে ডিস্ক স্পেস খালি করতে `rm -rf ~/oracle-apex/apex ~/oracle-apex/apex-latest.zip` চালাতে পারেন।)*
+
+---
+
+## ৮. সার্ভার রিস্টার্ট অটো-স্টার্ট সার্ভিস (`systemd`) তৈরি
+সার্ভার রিবুট হলে অটোমেটিক `docker compose up -d` চালানোর জন্য সার্ভিস সেটআপ করুন:
 
 ```bash
-sudo tee /etc/systemd/system/oracle-apex.service > /dev/null << 'EOF'
+sudo tee /etc/systemd/system/oracle-apex.service > /dev/null << EOF
 [Unit]
-Description=Oracle 26ai Database and APEX (ORDS) Service
+Description=Oracle Database 26ai and ORDS/APEX Stack
 Requires=docker.service
 After=docker.service network-online.target
+Wants=network-online.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/bash -c 'docker start oracle-26ai && sleep 15 && docker start oracle-ords'
-ExecStop=/bin/bash -c 'docker stop oracle-ords && docker stop oracle-26ai'
+WorkingDirectory=\${HOME}/oracle-apex
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=0
 
 [Install]
 WantedBy=multi-user.target
@@ -170,10 +198,26 @@ sudo systemctl enable oracle-apex.service
 
 ---
 
-## Credentials & Access Summary
+## ৯. ব্রাউজারে অ্যাক্সেস ও ম্যানেজমেন্ট কমান্ড
 
-| Service | URL / Connection | Credentials |
-| :--- | :--- | :--- |
-| **Oracle APEX** | `http://<SERVER_IP>:8181/ords/apex` | Workspace: `INTERNAL` / User: `ADMIN` / Pass: `Ignite@2026` |
-| **SQL Developer Web** | `http://<SERVER_IP>:8181/ords/sql-developer` | User: `IGNITE` / Pass: `Robiul1458` |
-| **Database (JDBC)** | `jdbc:oracle:thin:@//localhost:1521/FREEPDB1` | User: `SYSTEM` / Pass: `Robiul1458` |
+### অ্যাডমিন প্যানেল লগইন
+* **URL:** `http://<SERVER_IP>:8181/ords/apex`
+* **Workspace:** `INTERNAL`
+* **Username:** `ADMIN`
+* **Password:** ধাপ ৬.১-এ সেট করা পাসওয়ার্ড
+
+### দৈনন্দিন দরকারি কমান্ড
+* **কন্টেইনার স্ট্যাটাস দেখা:** `sudo docker ps`
+* **সার্ভিস স্টার্ট / স্টপ / রিস্টার্ট:**
+  ```bash
+  sudo systemctl start oracle-apex
+  sudo systemctl stop oracle-apex
+  sudo systemctl restart oracle-apex
+  ```
+* **ORDS লগ দেখা:** `sudo docker logs -f oracle-ords`
+* **সম্পূর্ণ ব্যাকআপ নেওয়া:**
+  ```bash
+  sudo systemctl stop oracle-apex
+  tar -czvf oracle-apex-backup-\$(date +%F).tar.gz ~/oracle-apex/oradata ~/oracle-apex/ords-config ~/oracle-apex/docker-compose.yml
+  sudo systemctl start oracle-apex
+  ```
