@@ -1,12 +1,12 @@
-# Oracle Database 26ai Free + APEX + ORDS Installation Guide (Docker YAML Setup)
+# Oracle Database 26ai Free + APEX + ORDS + SQL Developer Web Setup Guide (Docker YAML)
 
-এই গাইডটি অনুসরণ করে যেকোনো **Ubuntu / Debian Linux** সার্ভারে `docker-compose.yml` ব্যবহার করে **Oracle Database 26ai Free**, **Oracle APEX (Latest)** এবং **ORDS** স্থায়ীভাবে সেটআপ করা যাবে।
+এই ডকুমেন্টেশনটি অনুসরণ করে যেকোনো **Ubuntu / Debian Linux** সার্ভারে `docker-compose.yml` ব্যবহার করে **Oracle Database 26ai Free**, **Oracle APEX (Latest)**, **ORDS** এবং **SQL Developer Web** স্থায়ীভাবে সেটআপ করা যাবে।
 
 ---
 
 ## ১. সিস্টেম রিকোয়ারমেন্ট ও পূর্বশর্ত (Prerequisites)
 * **OS:** Ubuntu 22.04 / 24.04 / 26.04 LTS (64-bit)
-* **RAM:** সর্বনিম্ন 4 GB (8 GB হলে ভালো)
+* **RAM:** সর্বনিম্ন 4 GB (8 GB হলে সবচেয়ে ভালো)
 * **Disk Space:** সর্বনিম্ন 25 GB ফ্রি স্পেস
 
 প্রথমে সার্ভারে `docker.io`, `docker-compose-v2`, `wget` এবং `unzip` ইনস্টল করুন:
@@ -32,7 +32,7 @@ cd ~/oracle-apex
 ---
 
 ## ৩. `docker-compose.yml` ফাইল তৈরি
-নিচের স্ক্রিপ্টটি আপনার বর্তমান সার্ভারের মতোই `healthcheck`, `depends_on`, এবং `volumes` সহ `docker-compose.yml` ফাইল তৈরি করবে। 
+নিচের স্ক্রিপ্টটি `healthcheck`, `depends_on`, এবং `volumes` সহ `docker-compose.yml` ফাইল তৈরি করবে।
 
 *(নিচের `DB_PASS` ভেরিয়েবলে আপনার পছন্দমতো শক্তিশালী পাসওয়ার্ড দিন—যেমন: `StrongPass#2026`)*
 
@@ -146,13 +146,14 @@ sudo docker run --rm -it --network container:oracle-26ai \
   sqlplus "sys/\${MY_PWD}@localhost:1521/FREEPDB1" as sysdba @apex_rest_config.sql
 ```
 
-### ৬.৩ `APEX_PUBLIC_USER` আনলক করুন
+### ৬.৩ `APEX_PUBLIC_USER` আনলক ও `INHERIT PRIVILEGES` প্রদান
 ```bash
 MY_PWD=\$(grep "ORACLE_PWD=" ~/oracle-apex/docker-compose.yml | head -n 1 | cut -d'=' -f2 | tr -d \(' \r'\))
 
 sudo docker exec -i oracle-26ai sqlplus -s / as sysdba << EOF
 ALTER SESSION SET CONTAINER = FREEPDB1;
 ALTER USER APEX_PUBLIC_USER IDENTIFIED BY "\${MY_PWD}" ACCOUNT UNLOCK;
+GRANT INHERIT PRIVILEGES ON USER SYS TO ORDS_METADATA;
 EOF
 ```
 
@@ -169,7 +170,29 @@ sudo docker restart oracle-ords
 
 ---
 
-## ৮. সার্ভার রিস্টার্ট অটো-স্টার্ট সার্ভিস (`systemd`) তৈরি
+## ৮. SQL Developer Web অ্যাক্সেস এনাবল করা
+যেকোনো ডাটাবেস স্কিমাকে (যেমন `ROBIUL` বা `IGNITE`) ব্রাউজার-ভিত্তিক **SQL Developer Web**-এ ব্যবহার করার জন্য নিচের কমান্ডটি চালান (`YOUR_SCHEMA` ও `your_schema` পরিবর্তন করে আপনার স্কিমার নাম দিন):
+
+```bash
+sudo docker exec -i oracle-26ai sqlplus -s / as sysdba << 'EOF'
+ALTER SESSION SET CONTAINER = FREEPDB1;
+BEGIN
+  ORDS.ENABLE_SCHEMA(
+    p_enabled             => TRUE,
+    p_schema              => 'YOUR_SCHEMA',
+    p_url_mapping_type    => 'BASE_PATH',
+    p_url_mapping_pattern => 'your_schema',
+    p_auto_rest_auth      => FALSE
+  );
+  COMMIT;
+END;
+/
+EOF
+```
+
+---
+
+## ৯. সার্ভার রিস্টার্ট অটো-স্টার্ট সার্ভিস (`systemd`) তৈরি
 সার্ভার রিবুট হলে অটোমেটিক `docker compose up -d` চালানোর জন্য সার্ভিস সেটআপ করুন:
 
 ```bash
@@ -198,15 +221,26 @@ sudo systemctl enable oracle-apex.service
 
 ---
 
-## ৯. ব্রাউজারে অ্যাক্সেস ও ম্যানেজমেন্ট কমান্ড
+## ১০. ব্রাউজারে অ্যাক্সেস ও ম্যানেজমেন্ট কমান্ড
 
-### অ্যাডমিন প্যানেল লগইন
+### ১. Oracle APEX লগইন
 * **URL:** `http://<SERVER_IP>:8181/ords/apex`
-* **Workspace:** `INTERNAL`
+* **Workspace:** `INTERNAL` (প্রথমবার লগইন করে নতুন Workspace তৈরি করতে)
 * **Username:** `ADMIN`
 * **Password:** ধাপ ৬.১-এ সেট করা পাসওয়ার্ড
 
-### দৈনন্দিন দরকারি কমান্ড
+### ২. SQL Developer Web লগইন
+* **URL:** `http://<SERVER_IP>:8181/ords/sql-developer` *(অথবা `http://<SERVER_IP>:8181/ords/<your_schema>/_sdw/`)*
+* **Username:** আপনার স্কিমার নাম (যেমন `ROBIUL`)
+* **Password:** ওই স্কিমার পাসওয়ার্ড
+
+### ৩. ডেস্কটপ SQL Developer কানেকশন তথ্য
+* **Hostname:** `<SERVER_IP>`
+* **Port:** `1521` (ফায়ারওয়ালে `sudo ufw allow 1521/tcp` ওপেন থাকতে হবে)
+* **Service Name:** `FREEPDB1` *(SID নয়)*
+* **Username / Password:** `SYS` (Role: `SYSDBA`) অথবা আপনার স্কিমা ইউজার
+
+### ৪. দৈনন্দিন দরকারি কমান্ড
 * **কন্টেইনার স্ট্যাটাস দেখা:** `sudo docker ps`
 * **সার্ভিস স্টার্ট / স্টপ / রিস্টার্ট:**
   ```bash
