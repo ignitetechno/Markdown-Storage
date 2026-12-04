@@ -1,6 +1,6 @@
-# Oracle Database 26ai Free + APEX + ORDS + SQL Developer Web Setup Guide (Docker YAML)
+# Oracle Database 26ai Free + APEX + ORDS + SQL Developer Web Setup & Uninstall Guide (Docker YAML)
 
-এই ডকুমেন্টেশনটি অনুসরণ করে যেকোনো **Ubuntu / Debian Linux** সার্ভারে `docker-compose.yml` ব্যবহার করে **Oracle Database 26ai Free**, **Oracle APEX (Latest)**, **ORDS** এবং **SQL Developer Web** স্থায়ীভাবে সেটআপ করা যাবে।
+এই ডকুমেন্টেশনটি অনুসরণ করে যেকোনো **Ubuntu / Debian Linux** সার্ভারে `docker-compose.yml` ব্যবহার করে **Oracle Database 26ai Free**, **Oracle APEX (Latest)**, **ORDS** এবং **SQL Developer Web** স্থায়ীভাবে সেটআপ এবং প্রয়োজনে সম্পূর্ণভাবে আনইনস্টল করা যাবে।
 
 ---
 
@@ -255,3 +255,41 @@ sudo systemctl enable oracle-apex.service
   tar -czvf oracle-apex-backup-\$(date +%F).tar.gz ~/oracle-apex/oradata ~/oracle-apex/ords-config ~/oracle-apex/docker-compose.yml
   sudo systemctl start oracle-apex
   ```
+
+---
+
+## ১১. সম্পূর্ণ আনইনস্টল ও ক্লিনআপ (Full Uninstall)
+সার্ভার থেকে **Oracle Database + APEX + ORDS** স্থায়ীভাবে মুছে ফেলতে নিচের ধাপগুলো অনুসরণ করুন *(সতর্কতা: এটি চালালে ডাটাবেসের সব ডাটা চিরতরে মুছে যাবে, তাই প্রয়োজন হলে আগে ব্যাকআপ নিয়ে নিন)*:
+
+### ১১.১ অটো-স্টার্ট `systemd` সার্ভিস বন্ধ ও রিমুভ করুন
+```bash
+sudo systemctl stop oracle-apex.service
+sudo systemctl disable oracle-apex.service
+sudo rm -f /etc/systemd/system/oracle-apex.service
+sudo systemctl daemon-reload
+```
+
+### ১১.২ কন্টেইনার, ভলিউম ও নেটওয়ার্ক মুছে ফেলুন
+```bash
+cd ~/oracle-apex
+sudo docker compose down -v --remove-orphans
+sudo docker volume prune -f
+sudo docker network prune -f
+```
+
+### ১১.৩ লোকাল ডাটা ও কনফিগারেশন ফোল্ডার (`oradata`, `ords-config`) ডিলিট করুন
+```bash
+sudo rm -rf ~/oracle-apex
+```
+
+১১.৪ ডাউনলোড করা Docker ইমেজগুলো ডিলিট করুন (ডিস্ক স্পেস খালি করতে)
+
+bash DB_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2UvZnJlZTpsYXRlc3Q=" | base64 -d) ORDS_IMG=\$(echo "Y29udGFpbmVyLXJlZ2lzdHJ5Lm9yYWNsZS5jb20vZGF0YWJhc2Uvb3JkczpsYXRlc3Q=" | base64 -d) sudo docker rmi "\$DB_IMG" "\$ORDS_IMG" 
+
+১১.৫ সবকিছু সম্পূর্ণভাবে মুছে গেছে কি না যাচাই করুন
+
+bash sudo docker ps -a sudo docker images sudo docker volume ls 
+
+<FollowUp>
+আপনি কি এই গাইডটি বা লিনাক্সের চিটশিটটি নিয়ে আর কোনো প্রশ্ন করতে চান, নাকি অন্য কোনো টপিক (যেমন **Docker কমান্ডস** বা **Nginx রিভার্স প্রক্সি**) নিয়ে আলোচনা শুরু করবেন?
+</FollowUp>
