@@ -11,26 +11,27 @@
 ```bash
 sudo tee /var/www/maintenance.html > /dev/null << 'EOF'
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Maintenance — System Upgrade</title>
+    <title>System Under Maintenance</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-canvas: #fafaf8;
+            --bg-canvas: #f8fafc;
             --surface: #ffffff;
-            --surface-subtle: #f4f3ef;
-            --ink-primary: #18181b;
-            --ink-secondary: #52525b;
-            --ink-muted: #71717a;
-            --border-hairline: #e4e4e7;
-            --accent: #0f766e;
-            --accent-soft: #f0fdfa;
-            --accent-border: #99f6e4;
+            --ink-primary: #0f172a;
+            --ink-secondary: #475569;
+            --ink-muted: #64748b;
+            --border-subtle: #e2e8f0;
+            --caution-amber: #f59e0b;
+            --caution-gold: #fbbf24;
+            --caution-dark: #1e293b;
+            --caution-soft: #fffbeb;
+            --caution-border: #fde68a;
         }
 
         * {
@@ -40,177 +41,372 @@ sudo tee /var/www/maintenance.html > /dev/null << 'EOF'
         }
 
         body {
-            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
-            background-color: var(--bg-canvas);
-            background-image: radial-gradient(#d4d4d8 1px, transparent 1px);
-            background-size: 24px 24px;
-            color: var(--ink-primary);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 24px;
-        }
-
-        .wrapper {
-            width: 100%;
-            max-width: 540px;
-            background: var(--surface);
-            border: 1px solid var(--border-hairline);
-            border-radius: 16px;
-            box-shadow: 0 4px 24px -4px rgba(24, 24, 27, 0.06);
+            color: var(--ink-primary);
+            background-color: var(--bg-canvas);
+            position: relative;
             overflow: hidden;
         }
 
-        .top-bar {
+        /* Animated subtle caution stripe background */
+        .caution-bg {
+            position: fixed;
+            inset: -64px;
+            background-image: repeating-linear-gradient(
+                -45deg,
+                rgba(245, 158, 11, 0.055),
+                rgba(245, 158, 11, 0.055) 16px,
+                transparent 16px,
+                transparent 32px
+            );
+            animation: driftStripes 18s linear infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Soft radial focus mask so text stays crisp */
+        .bg-vignette {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, rgba(248, 250, 252, 0.78) 0%, rgba(248, 250, 252, 0.12) 100%);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Animated top & bottom hazard rails */
+        .hazard-rail {
+            position: fixed;
+            left: 0;
+            right: 0;
+            height: 8px;
+            z-index: 10;
+            overflow: hidden;
+            background: var(--caution-dark);
+        }
+
+        .hazard-rail::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            width: 200%;
+            background: repeating-linear-gradient(
+                -45deg,
+                var(--caution-gold),
+                var(--caution-gold) 16px,
+                var(--caution-dark) 16px,
+                var(--caution-dark) 32px
+            );
+            animation: railSlide 6s linear infinite;
+        }
+
+        .hazard-rail.top { top: 0; }
+        .hazard-rail.bottom { bottom: 0; animation-direction: reverse; }
+        .hazard-rail.bottom::before { animation-direction: reverse; }
+
+        .card {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 540px;
+            background: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 22px;
+            overflow: hidden;
+            box-shadow:
+                0 24px 48px -16px rgba(15, 23, 42, 0.10),
+                0 4px 14px -2px rgba(15, 23, 42, 0.04);
+            opacity: 0;
+            transform: translateY(18px) scale(0.99);
+            animation: cardEnter 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .card-header-strip {
+            height: 6px;
+            width: 100%;
+            background: repeating-linear-gradient(
+                -45deg,
+                var(--caution-amber),
+                var(--caution-amber) 12px,
+                var(--caution-dark) 12px,
+                var(--caution-dark) 24px
+            );
+        }
+
+        .card-content {
+            padding: 40px 36px 34px;
+            text-align: center;
+        }
+
+        .icon-stage {
+            position: relative;
+            width: 74px;
+            height: 74px;
+            margin: 0 auto 22px;
+            border-radius: 20px;
+            background: var(--caution-soft);
+            border: 1.5px solid var(--caution-border);
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            padding: 16px 28px;
-            border-bottom: 1px solid var(--border-hairline);
-            background: var(--surface-subtle);
-            font-size: 13px;
-            color: var(--ink-muted);
+            justify-content: center;
+            animation: gentleFloat 3.6s ease-in-out infinite;
         }
 
-        .status-tag {
+        .icon-stage::after {
+            content: '';
+            position: absolute;
+            inset: -6px;
+            border-radius: 24px;
+            border: 1.5px solid rgba(245, 158, 11, 0.35);
+            animation: ringExpand 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+            pointer-events: none;
+        }
+
+        .icon-stage svg {
+            width: 36px;
+            height: 36px;
+            color: #d97706;
+        }
+
+        .status-pill {
             display: inline-flex;
             align-items: center;
-            gap: 7px;
-            padding: 4px 10px;
+            gap: 8px;
+            padding: 6px 14px;
             border-radius: 999px;
-            background: var(--accent-soft);
-            border: 1px solid var(--accent-border);
-            color: var(--accent);
-            font-weight: 600;
-            font-size: 12px;
-        }
-
-        .dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--accent);
-            animation: blink 1.8s ease-in-out infinite;
-        }
-
-        .content {
-            padding: 36px 28px 32px;
-        }
-
-        .eyebrow {
-            font-size: 12px;
-            font-weight: 600;
+            background: var(--caution-soft);
+            border: 1px solid var(--caution-border);
+            color: #b45309;
+            font-size: 11.5px;
+            font-weight: 700;
             letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: var(--accent);
-            margin-bottom: 10px;
+            margin-bottom: 16px;
+        }
+
+        .beacon {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--caution-amber);
+            box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65);
+            animation: beaconPulse 2s infinite;
         }
 
         h1 {
             font-size: 28px;
-            font-weight: 700;
+            font-weight: 800;
             letter-spacing: -0.025em;
-            line-height: 1.25;
             color: var(--ink-primary);
-            margin-bottom: 14px;
+            margin-bottom: 12px;
         }
 
-        .message {
-            font-family: 'Hind Siliguri', sans-serif;
-            font-size: 17px;
-            line-height: 1.75;
+        .description {
+            font-size: 15.5px;
+            line-height: 1.7;
             color: var(--ink-secondary);
-            margin-bottom: 28px;
+            max-width: 440px;
+            margin: 0 auto 28px;
+        }
+
+        /* Animated work progress bar */
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            background: #f1f5f9;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 24px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .progress-runner {
+            height: 100%;
+            width: 38%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #f59e0b, #d97706);
+            animation: progressSweep 2.6s ease-in-out infinite;
         }
 
         .meta-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, 1fr);
             gap: 12px;
-            padding-top: 20px;
-            border-top: 1px solid var(--border-hairline);
+            text-align: left;
         }
 
-        .meta-box {
-            background: var(--surface-subtle);
-            border: 1px solid var(--border-hairline);
-            border-radius: 10px;
+        .meta-card {
+            background: #f8fafc;
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
             padding: 14px 16px;
+            transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .meta-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--caution-border);
+            box-shadow: 0 8px 18px -8px rgba(245, 158, 11, 0.22);
         }
 
         .meta-label {
-            font-size: 12px;
+            font-size: 11.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
             color: var(--ink-muted);
-            margin-bottom: 4px;
+            margin-bottom: 5px;
         }
 
         .meta-value {
-            font-family: 'Hind Siliguri', sans-serif;
-            font-size: 15px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
             font-weight: 600;
             color: var(--ink-primary);
+            display: flex;
+            align-items: center;
+            gap: 7px;
         }
 
-        .footer-note {
-            padding: 14px 28px;
-            background: var(--surface-subtle);
-            border-top: 1px solid var(--border-hairline);
-            font-family: 'Hind Siliguri', sans-serif;
-            font-size: 13.5px;
-            color: var(--ink-muted);
+        .meta-value .highlight {
+            color: #b45309;
+        }
+
+        .card-footer {
+            padding: 14px 36px;
+            background: #f8fafc;
+            border-top: 1px solid var(--border-subtle);
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
+            font-size: 12.5px;
+            color: var(--ink-muted);
         }
 
-        @keyframes blink {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.35; }
+        .code-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            font-weight: 600;
+            color: #b45309;
+            background: var(--caution-soft);
+            border: 1px solid var(--caution-border);
+            padding: 3px 9px;
+            border-radius: 6px;
         }
 
-        @media (max-width: 500px) {
-            .content { padding: 28px 20px 24px; }
-            .top-bar, .footer-note { padding: 14px 20px; }
+        @keyframes cardEnter {
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes driftStripes {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(45.25px, 45.25px); }
+        }
+
+        @keyframes railSlide {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-45.25px); }
+        }
+
+        @keyframes gentleFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+        }
+
+        @keyframes ringExpand {
+            0% { transform: scale(0.95); opacity: 0.75; }
+            100% { transform: scale(1.18); opacity: 0; }
+        }
+
+        @keyframes beaconPulse {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65); }
+            70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        @keyframes progressSweep {
+            0% { transform: translateX(-105%); width: 35%; }
+            50% { transform: translateX(95%); width: 55%; }
+            100% { transform: translateX(280%); width: 35%; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation: none !important;
+                transition: none !important;
+            }
+            .card { opacity: 1; transform: none; }
+        }
+
+        @media (max-width: 520px) {
+            .card-content { padding: 32px 22px 26px; }
+            .card-footer { padding: 14px 22px; flex-direction: column; align-items: flex-start; }
             h1 { font-size: 23px; }
             .meta-grid { grid-template-columns: 1fr; }
-            .footer-note { flex-direction: column; align-items: flex-start; }
         }
     </style>
 </head>
 <body>
-    <main class="wrapper">
-        <div class="top-bar">
-            <span>STATUS PAGE</span>
-            <span class="status-tag">
-                <span class="dot"></span>
-                In Progress
-            </span>
-        </div>
+    <div class="caution-bg"></div>
+    <div class="bg-vignette"></div>
 
-        <div class="content">
-            <div class="eyebrow">System Maintenance</div>
-            <h1>সিস্টেম আপগ্রেডেশন চলছে</h1>
-            <p class="message">
-                আমাদের সিস্টেমের জরুরি আপগ্রেডেশন ও মেইনটেন্যান্সের কাজ চলছে। সাময়িক অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত।
+    <div class="hazard-rail top"></div>
+    <div class="hazard-rail bottom"></div>
+
+    <main class="card">
+        <div class="card-header-strip"></div>
+        <div class="card-content">
+            <div class="icon-stage">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+
+            <div class="status-pill">
+                <span class="beacon"></span>
+                Caution • Scheduled Maintenance
+            </div>
+
+            <h1>System Under Maintenance</h1>
+            <p class="description">
+                We are performing essential system upgrades and maintenance to improve reliability and performance. Thank you for your patience.
             </p>
 
+            <div class="progress-track">
+                <div class="progress-runner"></div>
+            </div>
+
             <div class="meta-grid">
-                <div class="meta-box">
-                    <div class="meta-label">Estimated Duration</div>
-                    <div class="meta-value">আনুমানিক ২০ মিনিট</div>
+                <div class="meta-card">
+                    <div class="meta-label">Estimated Window</div>
+                    <div class="meta-value">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                        <span class="highlight">~20 Minutes</span>
+                    </div>
                 </div>
-                <div class="meta-box">
-                    <div class="meta-label">Service Status</div>
-                    <div class="meta-value">শীঘ্রই সচল হবে</div>
+                <div class="meta-card">
+                    <div class="meta-label">Current State</div>
+                    <div class="meta-value">
+                        <span>Upgrade Active</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="footer-note">
-            <span>কাজ শেষ হলে পেজটি রিফ্রেশ করুন।</span>
-            <span>HTTP 503</span>
+        <div class="card-footer">
+            <span>Please refresh this page once maintenance completes.</span>
+            <span class="code-tag">HTTP 503</span>
         </div>
     </main>
 </body>
