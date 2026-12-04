@@ -11,52 +11,208 @@
 ```bash
 sudo tee /var/www/maintenance.html > /dev/null << 'EOF'
 <!DOCTYPE html>
-<html lang="en">
+<html lang="bn">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>System Maintenance</title>
+    <title>Maintenance — System Upgrade</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: #f4f7f9;
-            color: #333;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
+        :root {
+            --bg-canvas: #fafaf8;
+            --surface: #ffffff;
+            --surface-subtle: #f4f3ef;
+            --ink-primary: #18181b;
+            --ink-secondary: #52525b;
+            --ink-muted: #71717a;
+            --border-hairline: #e4e4e7;
+            --accent: #0f766e;
+            --accent-soft: #f0fdfa;
+            --accent-border: #99f6e4;
+        }
+
+        * {
+            box-sizing: border-box;
             margin: 0;
+            padding: 0;
         }
-        .card {
-            background: #ffffff;
-            padding: 40px 50px;
-            border-radius: 12px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
-            text-align: center;
-            max-width: 480px;
+
+        body {
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+            background-color: var(--bg-canvas);
+            background-image: radial-gradient(#d4d4d8 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: var(--ink-primary);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
         }
-        .icon { font-size: 50px; margin-bottom: 15px; }
-        h1 { color: #1e293b; font-size: 24px; margin-bottom: 10px; }
-        p { color: #64748b; font-size: 16px; line-height: 1.6; }
-        .badge {
-            display: inline-block;
-            margin-top: 15px;
-            padding: 8px 16px;
-            background: #e0f2fe;
-            color: #0284c7;
+
+        .wrapper {
+            width: 100%;
+            max-width: 540px;
+            background: var(--surface);
+            border: 1px solid var(--border-hairline);
+            border-radius: 16px;
+            box-shadow: 0 4px 24px -4px rgba(24, 24, 27, 0.06);
+            overflow: hidden;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 28px;
+            border-bottom: 1px solid var(--border-hairline);
+            background: var(--surface-subtle);
+            font-size: 13px;
+            color: var(--ink-muted);
+        }
+
+        .status-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            color: var(--accent);
             font-weight: 600;
-            border-radius: 20px;
-            font-size: 14px;
+            font-size: 12px;
+        }
+
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent);
+            animation: blink 1.8s ease-in-out infinite;
+        }
+
+        .content {
+            padding: 36px 28px 32px;
+        }
+
+        .eyebrow {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            line-height: 1.25;
+            color: var(--ink-primary);
+            margin-bottom: 14px;
+        }
+
+        .message {
+            font-family: 'Hind Siliguri', sans-serif;
+            font-size: 17px;
+            line-height: 1.75;
+            color: var(--ink-secondary);
+            margin-bottom: 28px;
+        }
+
+        .meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-hairline);
+        }
+
+        .meta-box {
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-hairline);
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+
+        .meta-label {
+            font-size: 12px;
+            color: var(--ink-muted);
+            margin-bottom: 4px;
+        }
+
+        .meta-value {
+            font-family: 'Hind Siliguri', sans-serif;
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--ink-primary);
+        }
+
+        .footer-note {
+            padding: 14px 28px;
+            background: var(--surface-subtle);
+            border-top: 1px solid var(--border-hairline);
+            font-family: 'Hind Siliguri', sans-serif;
+            font-size: 13.5px;
+            color: var(--ink-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+
+        @media (max-width: 500px) {
+            .content { padding: 28px 20px 24px; }
+            .top-bar, .footer-note { padding: 14px 20px; }
+            h1 { font-size: 23px; }
+            .meta-grid { grid-template-columns: 1fr; }
+            .footer-note { flex-direction: column; align-items: flex-start; }
         }
     </style>
 </head>
 <body>
-    <div class="card">
-        <div class="icon">🛠️</div>
-        <h1>System Under Maintenance</h1>
-        <p>আমাদের সিস্টেমের জরুরি আপগ্রেডেশন ও মেইনটেন্যান্সের কাজ চলছে। সাময়িক অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত।</p>
-        <div class="badge">⏳ আনুমানিক সময়: ২০ মিনিট</div>
-    </div>
+    <main class="wrapper">
+        <div class="top-bar">
+            <span>STATUS PAGE</span>
+            <span class="status-tag">
+                <span class="dot"></span>
+                In Progress
+            </span>
+        </div>
+
+        <div class="content">
+            <div class="eyebrow">System Maintenance</div>
+            <h1>সিস্টেম আপগ্রেডেশন চলছে</h1>
+            <p class="message">
+                আমাদের সিস্টেমের জরুরি আপগ্রেডেশন ও মেইনটেন্যান্সের কাজ চলছে। সাময়িক অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত।
+            </p>
+
+            <div class="meta-grid">
+                <div class="meta-box">
+                    <div class="meta-label">Estimated Duration</div>
+                    <div class="meta-value">আনুমানিক ২০ মিনিট</div>
+                </div>
+                <div class="meta-box">
+                    <div class="meta-label">Service Status</div>
+                    <div class="meta-value">শীঘ্রই সচল হবে</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-note">
+            <span>কাজ শেষ হলে পেজটি রিফ্রেশ করুন।</span>
+            <span>HTTP 503</span>
+        </div>
+    </main>
 </body>
 </html>
 EOF
