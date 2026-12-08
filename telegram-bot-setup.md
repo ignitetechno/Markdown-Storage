@@ -160,7 +160,7 @@ sudo -u tgbot /opt/tg-bot/venv/bin/python -c "import telebot; print('telebot OK'
 ### Tomar PC theke (Windows PowerShell / Linux / Mac terminal):
 
 ```bash
-scp tg-control-bot.py health-monitor.sh YOUR_USER@SERVER_IP:/tmp/
+scp tg-control-bot.py health-monitor.sh robiulhossain@192.168.1.108:/tmp/
 ```
 
 (Port alada hole: `scp -P PORT ...`)
